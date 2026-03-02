@@ -1,133 +1,92 @@
 # EvalSmith
 
-**Local prompt regression runner for teams shipping LLM features.**
-
-EvalSmith helps you detect silent prompt regressions before they reach production. It compares prompt versions, tracks hallucination deltas, measures cost per correct answer, and can fail CI if performance drops.
-
-Designed for AI teams iterating weekly.
+A local, model-agnostic prompt regression runner for teams shipping LLM features.
 
 ---
 
-## Why EvalSmith Exists
+## What it does
 
-If you're building with LLMs, you've probably experienced:
+EvalSmith runs your prompts against real models, scores the outputs, and — most importantly — tells you when a new prompt version performs *worse* than the previous one before it reaches production.
 
-- A prompt tweak that silently reduced accuracy
-- Switching models and breaking edge cases
-- Higher costs without noticing
-- No clear way to compare prompt versions
-- Shipping based on "it feels better"
-
-EvalSmith gives you a deterministic way to measure change.
+It is not a benchmark suite. It is not an eval framework. It is a regression gate you drop into your CI pipeline.
 
 ---
 
-## What It Does
+## Philosophy
 
-- Compare multiple models using your own API keys
-- Benchmark prompt versions against a dataset
-- Track accuracy, hallucination rate, average latency, total cost, and cost per correct answer
-- Highlight specific regression cases
-- Output JSON reports for CI pipelines
+Prompt engineering is iterative. Every iteration is a potential regression. EvalSmith makes regression visible by treating prompt versions the same way engineers treat code: with a diff, a score, and a pass/fail decision.
 
-No cloud. No accounts. Runs locally.
+It runs 100% locally. You bring your own API keys. No data leaves your machine except through the provider APIs you explicitly configure.
 
 ---
 
-## Install
+## Installation
 
 ```bash
-git clone https://github.com/yourname/evalsmith.git
+# Clone the repository
+git clone https://github.com/your-org/evalsmith.git
 cd evalsmith
-pip install -r requirements.txt
+
+# Install dependencies
+pip install -r evalsmith/requirements.txt
+
+# Install the CLI (editable mode)
+pip install -e .
 ```
 
-Set your API keys:
+### API keys
+
+EvalSmith reads provider keys from environment variables:
 
 ```bash
-export OPENAI_API_KEY=...
-export ANTHROPIC_API_KEY=...
-export GOOGLE_API_KEY=...
+export OPENAI_API_KEY=sk-...
+export ANTHROPIC_API_KEY=sk-ant-...
+export GOOGLE_API_KEY=AIza...
 ```
 
 ---
 
-## Dataset Format
+## Dataset format
 
-EvalSmith accepts CSV files. You define the input column and ground truth column.
+EvalSmith accepts a CSV with at minimum two columns: one for model inputs and one for expected outputs.
 
 ```csv
 question,answer
 "What is the capital of France?","Paris"
 "Who wrote 1984?","George Orwell"
+"What year did WWII end?","1945"
 ```
+
+You specify which columns to use with `--input` and `--ground-truth`.
 
 ---
 
-## Basic Usage
+## CLI usage
 
-Run a single prompt across multiple models:
+### `evalsmith run` — Score models against a dataset
 
 ```bash
 evalsmith run \
-  --models openai:gpt-4o,anthropic:claude-3-opus \
+  --models openai:gpt-4o,anthropic:claude-3-haiku \
   --dataset tests.csv \
   --prompt prompt_v3.txt \
   --input question \
   --ground-truth answer
 ```
 
-Example output:
+Options:
 
-```
-------------------------------------------------
-Model: gpt-4o
-Accuracy: 84%
-Hallucination Rate: 9%
-Avg Latency: 1.3s
-Total Cost: $0.42
-Cost per Correct Answer: $0.006
-------------------------------------------------
-Model: claude-3-opus
-Accuracy: 88%
-Hallucination Rate: 5%
-Avg Latency: 1.9s
-Total Cost: $0.73
-Cost per Correct Answer: $0.008
-------------------------------------------------
-```
+| Flag | Description |
+|------|-------------|
+| `--models` | Comma-separated `provider:model` list |
+| `--dataset` | Path to CSV |
+| `--prompt` | Path to prompt template file (`{input}` is substituted per row) |
+| `--input` | Input column name |
+| `--ground-truth` | Ground truth column name |
+| `--output report.json` | Save full JSON report to disk |
+| `--verbose` | Enable debug logging |
 
----
-
-## Compare Prompt Versions
-
-```bash
-evalsmith compare \
-  --model openai:gpt-4o \
-  --dataset tests.csv \
-  --baseline prompt_v2.txt \
-  --candidate prompt_v3.txt
-```
-
-Example diff:
-
-```
-Accuracy: +4%
-Hallucination Rate: -2%
-Latency: +11%
-Cost: +9%
-
-⚠️ 3 regressions detected:
-- Case #12: Previously correct, now incorrect
-- Case #34: New hallucinated entity detected
-- Case #78: Latency spike +42%
-```
-
----
-
-## CI Integration
-
-Fail your pipeline if a regression is detected:
+### `evalsmith compare` — Detect regressions between prompt versions
 
 ```bash
 evalsmith compare \
@@ -135,57 +94,139 @@ evalsmith compare \
   --dataset tests.csv \
   --baseline prompt_v2.txt \
   --candidate prompt_v3.txt \
+  --input question \
+  --ground-truth answer \
   --fail-on-regression \
   --output report.json
 ```
 
-If thresholds are exceeded, EvalSmith exits with code 1. Designed to plug directly into GitHub Actions.
+Options:
+
+| Flag | Description |
+|------|-------------|
+| `--model` | Single `provider:model` to use for both runs |
+| `--baseline` | Path to baseline prompt file |
+| `--candidate` | Path to candidate prompt file |
+| `--fail-on-regression` | Exit code 1 if accuracy drops or hallucination rate increases |
+| `--output report.json` | Save baseline + candidate + regression JSON |
 
 ---
 
-## Hallucination Detection
+## Scoring
 
-EvalSmith uses a lightweight entity-based heuristic:
-
-1. Extract entities from ground truth
-2. Compare against model output
-3. Flag outputs containing unseen entities
-
-It's not perfect — but it catches real production failures.
-
----
-
-## Supported Providers
-
-Bring your own API keys. Adapters are included for OpenAI, Anthropic, and Google. The adapter interface is extensible.
+| Metric | Method |
+|--------|--------|
+| **Accuracy** | Case-insensitive exact match (whitespace-stripped) |
+| **Hallucination rate** | % of outputs containing capitalized entities absent from ground truth |
+| **Avg latency** | Mean request time in milliseconds |
+| **Total cost** | Estimated USD based on token usage and provider pricing |
+| **Cost / correct** | USD per successful answer |
 
 ---
 
-## Philosophy
+## Regression detection
 
-EvalSmith is intentionally simple. It is not a hosted platform, a benchmark leaderboard, or a research framework. It is a guardrail — built for engineers who want to ship AI features with confidence.
+When running `compare`, EvalSmith identifies every case where:
 
----
+- A previously **correct** answer became **incorrect**
+- A **new hallucinated entity** appeared that was not in the ground truth
 
-## Who This Is For
+Example terminal output:
 
-- AI startups iterating on prompts weekly
-- Teams switching models
-- Engineers integrating LLM features into production systems
+```
+⚠️  3 regression(s) detected:
+  • Case #12: Previously correct, now incorrect
+  • Case #34: New hallucinated entity detected
+  • Case #47: Previously correct, now incorrect; new hallucinated entity detected
+```
 
-If you've ever thought *"Did this prompt change actually make things better?"* — EvalSmith is for you.
+A regression is triggered (for `--fail-on-regression`) if:
 
----
-
-## Roadmap
-
-- Threshold configuration per metric
-- LLM-as-judge scoring mode
-- More granular hallucination detection
-- Cost trend tracking across runs
+- Accuracy **decreases**, OR
+- Hallucination rate **increases**
 
 ---
 
-## Author
+## Supported providers
 
-Built by Palguna Shetty. If you're building AI infrastructure and want to collaborate, reach out.
+| Provider | Key env var | Example model |
+|----------|-------------|---------------|
+| OpenAI | `OPENAI_API_KEY` | `openai:gpt-4o` |
+| Anthropic | `ANTHROPIC_API_KEY` | `anthropic:claude-3-haiku` |
+| Google | `GOOGLE_API_KEY` | `google:gemini-1.5-flash` |
+
+---
+
+## CI integration
+
+Add EvalSmith to your CI pipeline to gate deployments on prompt quality.
+
+### GitHub Actions example
+
+```yaml
+name: Prompt Regression Check
+
+on:
+  pull_request:
+    paths:
+      - 'prompts/**'
+
+jobs:
+  evalsmith:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install EvalSmith
+        run: |
+          pip install -r evalsmith/requirements.txt
+          pip install -e .
+
+      - name: Run regression check
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          evalsmith compare \
+            --model openai:gpt-4o-mini \
+            --dataset tests/regression_suite.csv \
+            --baseline prompts/baseline.txt \
+            --candidate prompts/candidate.txt \
+            --input question \
+            --ground-truth answer \
+            --fail-on-regression \
+            --output regression_report.json
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report
+          path: regression_report.json
+```
+
+---
+
+## Project structure
+
+```
+evalsmith/
+├── adapters/
+│   ├── base.py               # BaseModelAdapter ABC + ModelResponse
+│   ├── openai_adapter.py
+│   ├── anthropic_adapter.py
+│   └── gemini_adapter.py
+├── core/
+│   ├── runner.py             # Dataset loading + model execution
+│   ├── regression.py         # Baseline vs candidate comparison
+│   ├── scoring.py            # Accuracy + ScoringReport
+│   ├── hallucination.py      # Entity-extraction heuristic
+│   └── cost.py               # Token-based cost calculation
+├── cli.py                    # Click CLI entry point
+├── config.py                 # API key helpers + COST_TABLE
+└── requirements.txt
+```

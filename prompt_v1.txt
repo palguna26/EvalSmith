@@ -1,0 +1,4 @@
+Answer the following question accurately and concisely. Provide only the direct answer with no additional explanation.
+
+Question: {input}
+Answer:
