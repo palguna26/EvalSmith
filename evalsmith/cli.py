@@ -167,7 +167,7 @@ def _report_to_dict(report: ScoringReport) -> dict:
                 "ground_truth": r.ground_truth,
                 "output": r.output,
                 "is_correct": r.is_correct,
-                "is_hallucinated": r.is_hallucinated,
+                "hallucinated": r.hallucinated,
                 "input_tokens": r.input_tokens,
                 "output_tokens": r.output_tokens,
                 "latency_ms": r.latency_ms,
@@ -240,9 +240,13 @@ def run_command(
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
-    model_keys = [m.strip() for m in models.split(",") if m.strip()]
-    prompt_text = _read_prompt(prompt)
-    data = load_dataset(dataset, input_col, gt_col)
+    try:
+        model_keys = [m.strip() for m in models.split(",") if m.strip()]
+        prompt_text = _read_prompt(prompt)
+        data = load_dataset(dataset, input_col, gt_col)
+    except (FileNotFoundError, KeyError, click.BadParameter) as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        sys.exit(1)
 
     all_reports: List[dict] = []
 
@@ -297,9 +301,13 @@ def compare_command(
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
-    baseline_text = _read_prompt(baseline)
-    candidate_text = _read_prompt(candidate)
-    data = load_dataset(dataset, input_col, gt_col)
+    try:
+        baseline_text = _read_prompt(baseline)
+        candidate_text = _read_prompt(candidate)
+        data = load_dataset(dataset, input_col, gt_col)
+    except (FileNotFoundError, KeyError, click.BadParameter) as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        sys.exit(1)
 
     try:
         adapter_baseline = _build_adapter(model)

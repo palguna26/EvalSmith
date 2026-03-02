@@ -5,7 +5,7 @@ Scoring system: accuracy, hallucination rate, latency aggregation.
 from dataclasses import dataclass, field
 from typing import List
 
-from evalsmith.core.hallucination import is_hallucinated
+from evalsmith.core.hallucination import is_hallucinated as _is_hallucinated
 
 
 @dataclass
@@ -21,11 +21,11 @@ class RunResult:
     latency_ms: float
     cost_usd: float
     is_correct: bool = field(init=False)
-    is_hallucinated: bool = field(init=False)
+    hallucinated: bool = field(init=False)
 
     def __post_init__(self) -> None:
         self.is_correct = exact_match(self.output, self.ground_truth)
-        self.is_hallucinated = is_hallucinated(
+        self.hallucinated = _is_hallucinated(
             self.output, self.ground_truth, self.user_input
         )
 
@@ -91,7 +91,7 @@ def score_results(model_key: str, results: List[RunResult]) -> ScoringReport:
         )
 
     correct_count = sum(1 for r in results if r.is_correct)
-    hallucinated_count = sum(1 for r in results if r.is_hallucinated)
+    hallucinated_count = sum(1 for r in results if r.hallucinated)
     total_cost = sum(r.cost_usd for r in results)
     avg_latency = sum(r.latency_ms for r in results) / len(results)
 

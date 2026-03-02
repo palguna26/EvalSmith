@@ -89,15 +89,14 @@ def detect_regressions(
             # Mismatched datasets — skip gracefully
             continue
 
-        reason: Optional[str] = None
+        reasons: list[str] = []
 
         if base.is_correct and not cand.is_correct:
-            reason = "Previously correct, now incorrect"
-        elif not base.is_hallucinated and cand.is_hallucinated:
-            if reason:
-                reason += "; new hallucinated entity detected"
-            else:
-                reason = "New hallucinated entity detected"
+            reasons.append("Previously correct, now incorrect")
+        if not base.hallucinated and cand.hallucinated:
+            reasons.append("New hallucinated entity detected")
+
+        reason: Optional[str] = "; ".join(reasons) if reasons else None
 
         if reason:
             regression_cases.append(

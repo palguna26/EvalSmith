@@ -6,8 +6,11 @@ Cost table maps "provider:model" → (input_cost_per_1k_tokens, output_cost_per_
 Prices are in USD and approximate as of early 2025.
 """
 
+import logging
 import os
 from typing import Dict, Tuple
+
+logger = logging.getLogger(__name__)
 
 
 def get_api_key(env_var: str) -> str:
@@ -49,8 +52,7 @@ def get_cost_rates(model_key: str) -> Tuple[float, float]:
     if model_key in COST_TABLE:
         return COST_TABLE[model_key]
 
-    import logging
-    logging.getLogger(__name__).warning(
+    logger.warning(
         "Unknown model key '%s' — cost tracking disabled for this model.", model_key
     )
     return (0.0, 0.0)

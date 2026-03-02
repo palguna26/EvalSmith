@@ -4,7 +4,6 @@ OpenAI adapter. Reads OPENAI_API_KEY from environment.
 
 import time
 import logging
-from typing import Optional
 
 from evalsmith.adapters.base import BaseModelAdapter, ModelResponse
 from evalsmith.config import get_api_key
